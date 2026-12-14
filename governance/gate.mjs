@@ -378,9 +378,27 @@ function contributorsFor(policy, targetRev, sourceRev) {
 // 재료 4 — 표
 // ---------------------------------------------------------------------------
 
+function sleepSync(ms) {
+  if (ms <= 0) return
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+function remoteReachable(remote) {
+  const r = git(['ls-remote', '--exit-code', remote, 'HEAD'])
+  // --exit-code 는 참조가 없을 때 2 를 돌려준다. 그것도 "서버에 닿았다"는 뜻이다.
+  return r.code === 0 || r.code === 2
+}
+
 /**
  * 표를 읽어올 ref 를 정한다. 없으면 `null` — **그건 고장이 아니다.**
  * "아무도 아직 투표 안 함" 은 표 0장으로 정상 판정해야 하고, 그러면 미달(2)이 난다.
+ *
+ * 🔴 DDIA 7장 일관성 원칙 (Fail-Closed / Stale Read 차단):
+ *    원격이 있고 `--no-fetch` 가 아닌데 fetch 가 끝내 실패했다면, 오래된 로컬
+ *    `refs/heads/axmap/votes` 로 조용히 폴백하지 않는다 (GIT-AS-DB.md §4.8 사고 6 방지).
+ *    일시적 네트워크 출렁임은 제한된 재시도(기본 3회)로 흡수하되, 원격에 끝내
+ *    닿지 못하면 Abort(die)한다. 원격에 닿았지만 `axmap/votes` 브랜치가 아직
+ *    없는 경우에만 0표(`null`)로 정상 판정한다.
  */
 function resolveVotesRef(remote, flags) {
   const given = str(flags['votes-ref'])
@@ -392,10 +410,27 @@ function resolveVotesRef(remote, flags) {
   // 원격이 진실이다. 장부의 `syncLedger` 가 fetch 뒤 reset --hard 로 원격을 그대로
   // 덮어쓰는 것과 같은 태도 — 표도 병합 대상이 아니다.
   if (remote && flags['no-fetch'] !== true) {
-    if (git(['fetch', '--quiet', remote, VOTES_BRANCH]).code === 0) {
-      const r = git(['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}'])
-      if (r.code === 0 && r.out) return { rev: r.out, from: `${remote}/${VOTES_BRANCH}` }
+    const maxRetries = Math.max(1, Number(process.env.AXMAP_FETCH_RETRIES ?? 3))
+    const baseDelayMs = Math.max(0, Number(process.env.AXMAP_FETCH_BACKOFF_MS ?? 250))
+    let lastErr = ''
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      const f = git(['fetch', '--quiet', remote, VOTES_BRANCH])
+      if (f.code === 0) {
+        const r = git(['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}'])
+        if (r.code === 0 && r.out) return { rev: r.out, from: `${remote}/${VOTES_BRANCH}` }
+      }
+      lastErr = (f.err || '').trim().split('\n')[0]
+      if (attempt < maxRetries) sleepSync(baseDelayMs * attempt)
     }
+    if (remoteReachable(remote)) {
+      return null
+    }
+    die(
+      `원격 표(${remote}/${VOTES_BRANCH})를 가져오지 못해 판정을 중단합니다 (Stale Read 차단, ${maxRetries}회 재시도 실패).\n` +
+        (lastErr ? `  ${lastErr}\n` : '') +
+        '로컬 사본으로 폴백하면 남이 던진 표를 놓쳐 오판할 수 있습니다.\n' +
+        '오프라인 테스트로 로컬 사본을 의도적으로 쓰려면 --no-fetch 를 명시하세요.',
+    )
   }
   const local = `refs/heads/${VOTES_BRANCH}`
   const tracked = remote ? `refs/remotes/${remote}/${VOTES_BRANCH}` : null

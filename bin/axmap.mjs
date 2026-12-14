@@ -48,6 +48,8 @@ import { compareBranchFor, formatOverlap } from '../src/overlap.mjs'
 import { withRepoLock } from '../src/repolock.mjs'
 import { readProfile, syncConfiguredProfile } from '../src/identity.mjs'
 import { inspectTarget, ambiguityMessage, describeTarget, writeWorkspaceChoice } from '../src/workspace.mjs'
+import { recordCasMetric } from '../src/cas-metrics.mjs'
+import { syncBusIndex, parseNoteHeader } from '../src/bus-index.mjs'
 
 /** 이 CLI 가 들어 있는 axMap 폴더. 갱신 확인과 setup 이 자기 위치를 알아야 한다. */
 const SELF_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -459,15 +461,34 @@ function busSearchDirs(root) {
 function unreadNotes(root, me) {
   if (!me) return []
   syncBus(root)
-  // 두 곳을 합쳐서 본다. id 가 시각으로 시작하므로 섞여도 순서가 맞고,
-  // "읽음" 표시(`id <= seen`)도 그대로 성립한다.
-  const found = []
-  for (const box of busSearchDirs(root)) {
+  // axmap/bus 는 로컬 증분 보조 색인(O(Δ))으로 읽고, 읽기 전용 legacy docs/bus 는 그대로 합친다.
+  const entries = []
+  const bDir = busDir(root)
+  if (fs.existsSync(path.join(bDir, '.git'))) {
+    const idx = syncBusIndex(root, bDir, git)
+    for (const [fname, meta] of Object.entries(idx.entries)) {
+      entries.push({ fname, meta })
+    }
+  } else {
+    const box = busMessagesDir(root)
     let ns = []
-    try { ns = fs.readdirSync(box).filter((f) => f.endsWith('.md')) } catch { continue }
-    for (const f of ns) found.push({ box, f })
+    try { ns = fs.readdirSync(box).filter((f) => f.endsWith('.md')) } catch { /* empty */ }
+    for (const f of ns) {
+      try {
+        entries.push({ fname: f, meta: parseNoteHeader(f, fs.readFileSync(path.join(box, f), 'utf8')) })
+      } catch { /* ignore */ }
+    }
   }
-  if (!found.length) return []
+  const legacyDir = legacyBusDir(root)
+  let legacyFiles = []
+  try { legacyFiles = fs.readdirSync(legacyDir).filter((f) => f.endsWith('.md')) } catch { /* empty */ }
+  for (const f of legacyFiles) {
+    try {
+      entries.push({ fname: f, meta: parseNoteHeader(f, fs.readFileSync(path.join(legacyDir, f), 'utf8')) })
+    } catch { /* ignore */ }
+  }
+  if (!entries.length) return []
+
   let seen = ''
   const email = (process.env.AXMAP_AGENT_EMAIL || git(['config', 'user.email'], { cwd: root }).out).trim().toLowerCase()
   const mine = new Set([me.toLowerCase(), email].filter(Boolean))
@@ -483,21 +504,16 @@ function unreadNotes(root, me) {
   } catch { /* 처음이면 아무것도 안 읽은 것 */ }
 
   const out = []
-  for (const { box, f } of found.sort((a, b) => (a.f < b.f ? -1 : 1))) {
-    const id = f.slice(0, -3)
+  for (const { fname, meta } of entries.sort((a, b) => (a.fname < b.fname ? -1 : 1))) {
+    const id = meta.id || fname.slice(0, -3)
     if (id <= seen) continue
-    let head = ''
-    try { head = fs.readFileSync(path.join(box, f), 'utf8').slice(0, 400) } catch { continue }
-    const g = (k) => {
-      const m = head.match(new RegExp('^' + k + ':\\s*(.*)$', 'm'))
-      return m ? m[1].trim() : ''
-    }
-    const from = g('from')
-    const to = g('to')
+    const from = meta.from || ''
+    const fromEmail = meta.fromEmail || ''
+    const to = meta.to || ''
     // 내가 보낸 것은 뺀다 — 자기 쪽지에 자기가 놀라면 안 된다.
-    if (g('fromEmail') ? mine.has(g('fromEmail').toLowerCase()) : mine.has(from.toLowerCase())) continue
+    if (fromEmail ? mine.has(fromEmail.toLowerCase()) : mine.has(from.toLowerCase())) continue
     if (!to.split(',').some((v) => v.trim().toLowerCase() === 'all' || mine.has(v.trim().toLowerCase()))) continue
-    out.push({ id, from, subject: g('subject') })
+    out.push({ id, from, subject: meta.subject || '' })
   }
   return out
 }
@@ -1629,6 +1645,8 @@ function cmdClaim(positional, flags) {
   }
 
   const ttlMs = parseTtl(flags.ttl)
+  const casStart = Date.now()
+  let casRejected = 0
 
   for (let attempt = 1; attempt <= MAX_CAS_RETRIES; attempt++) {
     syncLedger(root) // 관문 1 준비: 최신 장부를 확보
@@ -1673,6 +1691,7 @@ function cmdClaim(positional, flags) {
     // 관문 1: push 가 거부되면 그 사이에 누가 장부를 바꾼 것이다.
     const pushed = commitAndPush(root, `claim(${me}): ${want.join(' ')}`)
     if (pushed === 'ok' || pushed === 'nothing') {
+      recordCasMetric(root, { op: 'claim', agent: me, attempts: attempt, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: pushed })
       console.log(`claim 성공 - ${me}`)
       for (const p of res.record.paths) console.log(`  + ${p}`)
       console.log(`  TTL ${humanDuration(ttlMs)} (만료 ${new Date(t + ttlMs).toISOString()})`)
@@ -1681,6 +1700,7 @@ function cmdClaim(positional, flags) {
       return
     }
     if (pushed === 'unreachable') {
+      recordCasMetric(root, { op: 'claim', agent: me, attempts: attempt, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: 'unreachable' })
       // 원격 장애다. 재시도해도 결과가 같고, 로컬에 남기면 나만 아는 락이 된다.
       rollbackLedger(root, before)
       die(
@@ -1691,6 +1711,7 @@ function cmdClaim(positional, flags) {
       )
     }
     if (pushed === 'locked') {
+      recordCasMetric(root, { op: 'claim', agent: me, attempts: attempt, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: 'locked' })
       // 백오프를 다 쓰고도 인덱스 락이 안 풀렸다. 로컬에 남은 claim 은 이 저장소
       // 에서만 보이는 락이므로 되돌린다 — unreachable 과 같은 이유다.
       // 커밋 전에 실패했으므로 HEAD 되돌리기만으로는 부족하다(restoreClaimFile 참고).
@@ -1698,6 +1719,7 @@ function cmdClaim(positional, flags) {
       rollbackLedger(root, before)
       die(lockedMessage('claim'))
     }
+    casRejected++
     console.error(`관문 1: push 거부됨 (누가 먼저 장부를 갱신함). 재시도 ${attempt}/${MAX_CAS_RETRIES}`)
     // 다음 회차는 syncLedger 가 원격 상태로 reset 하므로 이 커밋은 어차피 사라진다.
     // 그래도 마지막 회차에서 빠져나갈 때를 위해 여기서 되돌려 둔다.
@@ -1712,6 +1734,7 @@ function cmdClaim(positional, flags) {
     casBackoff(attempt)
   }
 
+  recordCasMetric(root, { op: 'claim', agent: me, attempts: MAX_CAS_RETRIES, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: 'exhausted' })
   die(`장부 경합이 심해 ${MAX_CAS_RETRIES}회 재시도 후 포기했습니다. 잠시 후 다시 시도하세요.\n(로컬 장부는 되돌렸습니다 — 아무것도 잡지 않은 상태입니다.)`)
 }
 
@@ -1732,6 +1755,8 @@ function cmdRelease(positional, flags) {
   const retired = warnRetiredTakeover(flags, 'release')
   const allSessions = boolFlag(flags['all-sessions'], 'all-sessions') || retired
   const drop = positional.map(normalizePath)
+  const casStart = Date.now()
+  let casRejected = 0
 
   for (let attempt = 1; attempt <= MAX_CAS_RETRIES; attempt++) {
     syncLedger(root)
@@ -1787,14 +1812,20 @@ function cmdRelease(positional, flags) {
 
     const pushed = commitAndPush(root, `release(${me}): ${drop.length ? drop.join(' ') : 'all'}`)
     if (pushed === 'ok' || pushed === 'nothing') {
+      recordCasMetric(root, { op: 'release', agent: me, attempts: attempt, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: pushed })
       const left = res.records.reduce((n, r) => n + r.paths.length, 0)
       console.log(`release 완료 - ${me}${left ? ` (남은 ${left}개)` : ' (전부 반납)'}`)
       return
     }
-    if (pushed === 'locked') die(lockedMessage('release'))
+    if (pushed === 'locked') {
+      recordCasMetric(root, { op: 'release', agent: me, attempts: attempt, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: 'locked' })
+      die(lockedMessage('release'))
+    }
+    casRejected++
     console.error(`관문 1: push 거부됨. 재시도 ${attempt}/${MAX_CAS_RETRIES}`)
     casBackoff(attempt)
   }
+  recordCasMetric(root, { op: 'release', agent: me, attempts: MAX_CAS_RETRIES, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: 'exhausted' })
   die('release 실패 - 장부 경합이 계속됩니다.')
 }
 
@@ -1804,6 +1835,8 @@ function cmdRenew(flags) {
   const me = agentName(flags)
   const session = resolveSessionId(flags)
   const ttlMs = parseTtl(flags.ttl)
+  const casStart = Date.now()
+  let casRejected = 0
 
   for (let attempt = 1; attempt <= MAX_CAS_RETRIES; attempt++) {
     syncLedger(root)
@@ -1829,13 +1862,19 @@ function cmdRenew(flags) {
     writeClaim(root, res.record)
     const pushed = commitAndPush(root, `renew(${me})`)
     if (pushed === 'ok' || pushed === 'nothing') {
+      recordCasMetric(root, { op: 'renew', agent: me, attempts: attempt, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: pushed })
       console.log(`renew 완료 - ${me}, TTL ${humanDuration(ttlMs)} 연장`)
       return
     }
-    if (pushed === 'locked') die(lockedMessage('renew'))
+    if (pushed === 'locked') {
+      recordCasMetric(root, { op: 'renew', agent: me, attempts: attempt, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: 'locked' })
+      die(lockedMessage('renew'))
+    }
+    casRejected++
     console.error(`관문 1: push 거부됨. 재시도 ${attempt}/${MAX_CAS_RETRIES}`)
     casBackoff(attempt)
   }
+  recordCasMetric(root, { op: 'renew', agent: me, attempts: MAX_CAS_RETRIES, rejected: casRejected, elapsedMs: Date.now() - casStart, outcome: 'exhausted' })
   die('renew 실패 - 장부 경합이 계속됩니다.')
 }
 
