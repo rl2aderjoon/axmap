@@ -37,7 +37,7 @@ axmap setup
 
 **외부 의존성 추가 없이 투표 일관성(Fail-Closed), CAS 경합 실측 텔레메트리, 쪽지 증분 보조 색인을 도입했습니다.**
 
-![axMap v1.14.0 저장소 및 일관성 아키텍처](docs/assets/v1.14-reliability.svg)
+![axMap v1.14.0 저장소 및 일관성 아키텍처](https://raw.githubusercontent.com/rl2aderjoon/axmap/main/docs/assets/v1.14-reliability.svg?v=2)
 
 - **Fail-Closed 투표 게이트 (`governance/gate.mjs`)**: 원격 `axmap/votes` fetch 실패 시 오래된 로컬 브랜치로 조용히 폴백하지 않고, 유한 재시도(기본 3회·백오프) 후 원격 연결이 불가하면 즉시 중단(Stale Read 차단)합니다. 로컬 사본은 `--no-fetch`를 명시한 경우에만 허용합니다.
 - **CAS 거짓 경합 실측 텔레메트리 (`src/cas-metrics.mjs`)**: `claim`·`release`·`renew` 전 경로에서 실제 `git push` CAS 거절 횟수, 재시도 횟수, 소요 시간(`ms`)을 fail-safe 로컬 `.axmap/cas-metrics.jsonl`에 기록합니다.
