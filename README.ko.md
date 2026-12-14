@@ -31,6 +31,20 @@ axmap setup
 
 최신 변경부터 정리합니다.
 
+### 1.14.0
+
+<sub>2026.12.14</sub>
+
+**외부 의존성 추가 없이 투표 일관성(Fail-Closed), CAS 경합 실측 텔레메트리, 쪽지 증분 보조 색인을 도입했습니다.**
+
+![axMap v1.14.0 저장소 및 일관성 아키텍처](docs/assets/v1.14-reliability.svg)
+
+- **Fail-Closed 투표 게이트 (`governance/gate.mjs`)**: 원격 `axmap/votes` fetch 실패 시 오래된 로컬 브랜치로 조용히 폴백하지 않고, 유한 재시도(기본 3회·백오프) 후 원격 연결이 불가하면 즉시 중단(Stale Read 차단)합니다. 로컬 사본은 `--no-fetch`를 명시한 경우에만 허용합니다.
+- **CAS 거짓 경합 실측 텔레메트리 (`src/cas-metrics.mjs`)**: `claim`·`release`·`renew` 전 경로에서 실제 `git push` CAS 거절 횟수, 재시도 횟수, 소요 시간(`ms`)을 fail-safe 로컬 `.axmap/cas-metrics.jsonl`에 기록합니다.
+- **Bus 로컬 증분 보조 색인 (`src/bus-index.mjs`)**: `unreadNotes`의 `O(N)` 전수 스캔을 `git diff --name-status` 기반 로컬 `.axmap/bus-index.json`(원자적 rename)으로 교체해 캐시 히트 시 파일 읽기 0회, 증분 시 `O(Δ)`로 줄였습니다.
+
+---
+
 ### 1.12.0
 
 <sub>2026.11.08</sub>

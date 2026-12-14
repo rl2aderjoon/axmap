@@ -31,6 +31,20 @@ View pipeline state inside compatible MCP Apps hosts, or add it to the existing 
 
 Newest changes first.
 
+### 1.14.0
+
+<sub>December 14, 2026</sub>
+
+**Hardens storage and consistency across votes, claims, and bus indexing with zero additional dependencies.**
+
+![axMap v1.14.0 Storage & Consistency Architecture](docs/assets/v1.14-reliability.svg)
+
+- **Fail-Closed Votes Gate (`governance/gate.mjs`)**: Retries remote `axmap/votes` fetches (default 3x with backoff) and aborts instead of silently falling back to a stale local branch when unreachable. Local snapshots are only used when `--no-fetch` is explicitly passed.
+- **Branch-HEAD CAS Contention Telemetry (`src/cas-metrics.mjs`)**: Records real `git push` CAS rejections, retry counts, and elapsed latency (`ms`) across `claim`, `release`, and `renew` into fail-safe local `.axmap/cas-metrics.jsonl`.
+- **Incremental Bus Secondary Index (`src/bus-index.mjs`)**: Replaces `O(N)` full-directory message scans in `unreadNotes` with a local atomic `.axmap/bus-index.json` updated via `git diff --name-status` (`O(Δ)` on new commits, `0` file reads on cache hit).
+
+---
+
 ### 1.12.0
 
 <sub>November 8, 2026</sub>

@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 336" width="100%" role="img" aria-label="axMap v1.14.0 Storage and Consistency Architecture">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#131922"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161b22"/>
+      <stop offset="100%" stop-color="#11161d"/>
+    </linearGradient>
+    <style>
+      .font-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+
+      /* Card 1: Fetch packet retry & Fail-Closed pulse */
+      @keyframes fetchMove {
+        0%   { transform: translateX(0px); opacity: 0; }
+        12%  { opacity: 1; }
+        55%  { transform: translateX(92px); opacity: 1; }
+        68%  { transform: translateX(84px); opacity: 0.9; }
+        78%  { transform: translateX(92px); opacity: 0; }
+        100% { transform: translateX(92px); opacity: 0; }
+      }
+      @keyframes blockFlash {
+        0%, 50% { opacity: 0.35; }
+        60%, 82% { opacity: 1; }
+        100% { opacity: 0.35; }
+      }
+      @keyframes shieldPulse {
+        0%, 100% { stroke-opacity: 0.45; }
+        50% { stroke-opacity: 1; }
+      }
+      .fetch-dot { animation: fetchMove 3.2s infinite ease-in-out; }
+      .block-x { animation: blockFlash 3.2s infinite ease-in-out; }
+      .shield-box { animation: shieldPulse 2.4s infinite ease-in-out; }
+
+      /* Card 2: Agent A passes, Agent B CAS collision -> telemetry */
+      @keyframes agentA {
+        0%   { transform: translateX(0px); opacity: 0; }
+        10%  { opacity: 1; }
+        55%  { transform: translateX(106px); opacity: 1; }
+        75%  { transform: translateX(106px); opacity: 0; }
+        100% { transform: translateX(106px); opacity: 0; }
+      }
+      @keyframes agentB {
+        0%   { transform: translateX(0px); opacity: 0; }
+        12%  { opacity: 1; }
+        48%  { transform: translateX(90px); opacity: 1; }
+        58%  { transform: translateX(74px); opacity: 1; }
+        78%  { transform: translateX(74px); opacity: 0; }
+        100% { transform: translateX(74px); opacity: 0; }
+      }
+      @keyframes casDrop {
+        0%, 45% { transform: translateY(0px); opacity: 0; }
+        55%     { opacity: 1; }
+        88%     { transform: translateY(44px); opacity: 1; }
+        100%    { transform: translateY(44px); opacity: 0; }
+      }
+      @keyframes casGlow {
+        0%, 42%, 85%, 100% { stroke-opacity: 0.4; }
+        55%, 70% { stroke-opacity: 1; }
+      }
+      .dot-a { animation: agentA 3.4s infinite ease-in-out; }
+      .dot-b { animation: agentB 3.4s infinite ease-in-out; }
+      .dot-log { animation: casDrop 3.4s infinite ease-in-out; }
+      .cas-box { animation: casGlow 3.4s infinite ease-in-out; }
+
+      /* Card 3: O(N) slow full scan vs O(Delta) instant bar */
+      @keyframes scanFull {
+        0%   { width: 6px; }
+        75%  { width: 224px; }
+        90%  { width: 224px; }
+        100% { width: 6px; }
+      }
+      @keyframes scanDelta {
+        0%   { width: 2px; opacity: 0.5; }
+        15%  { width: 14px; opacity: 1; }
+        85%  { width: 14px; opacity: 1; }
+        100% { width: 2px; opacity: 0.5; }
+      }
+      @keyframes dashFlow {
+        to { stroke-dashoffset: -16; }
+      }
+      .bar-on { animation: scanFull 3.6s infinite linear; }
+      .bar-od { animation: scanDelta 3.6s infinite ease-out; }
+      .flow-line { stroke-dasharray: 4 4; animation: dashFlow 1.2s infinite linear; }
+    </style>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="1" y="1" width="918" height="334" rx="14" fill="url(#bgGrad)" stroke="#30363d" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="24" y="34" class="font-sans" fill="#f0f6fc" font-size="16" font-weight="700">axMap v1.14.0</text>
+  <text x="148" y="34" class="font-sans" fill="#8b949e" font-size="13">Storage &amp; Consistency Upgrades (DDIA Ch.3 · Ch.7)</text>
+
+  <!-- Header Badges -->
+  <rect x="652" y="16" width="124" height="24" rx="12" fill="#161b22" stroke="#30363d"/>
+  <text x="714" y="32" text-anchor="middle" class="font-mono" fill="#79c0ff" font-size="11">Zero Extra Deps</text>
+  <rect x="784" y="16" width="112" height="24" rx="12" fill="#0f291e" stroke="#238636"/>
+  <text x="840" y="32" text-anchor="middle" class="font-mono" fill="#3fb950" font-size="11">44/44 PASS</text>
+
+  <line x1="20" y1="52" x2="900" y2="52" stroke="#21262d" stroke-width="1"/>
+
+  <!-- ==================== CARD 1: Fail-Closed Votes Gate ==================== -->
+  <g transform="translate(20, 66)">
+    <rect width="284" height="250" rx="10" fill="url(#cardGrad)" stroke="#30363d"/>
+    <text x="16" y="26" class="font-mono" fill="#f85149" font-size="11" font-weight="700">01 · FAIL-CLOSED GATE</text>
+    <text x="16" y="44" class="font-mono" fill="#8b949e" font-size="11">governance/gate.mjs</text>
+
+    <!-- Diagram area -->
+    <rect x="16" y="58" width="84" height="34" rx="6" fill="#0d1117" stroke="#30363d"/>
+    <text x="58" y="79" text-anchor="middle" class="font-mono" fill="#c9d1d9" font-size="11">origin/votes</text>
+
+    <!-- Animated fetch path -->
+    <line x1="102" y1="75" x2="200" y2="75" stroke="#484f58" stroke-width="1.5" class="flow-line"/>
+    <circle cx="106" cy="75" r="4" fill="#d29922" class="fetch-dot"/>
+    <text x="150" y="68" text-anchor="middle" class="font-mono" fill="#d29922" font-size="10">fetch (3x)</text>
+
+    <!-- Failure X node -->
+    <g class="block-x">
+      <circle cx="212" cy="75" r="11" fill="#3d1417" stroke="#f85149" stroke-width="1.5"/>
+      <text x="212" y="79" text-anchor="middle" class="font-sans" fill="#f85149" font-size="12" font-weight="700">✕</text>
+    </g>
+
+    <!-- Stale local branch dimmed -->
+    <rect x="16" y="108" width="252" height="30" rx="6" fill="#0d1117" stroke="#30363d" stroke-dasharray="3 3" opacity="0.65"/>
+    <text x="28" y="127" class="font-mono" fill="#8b949e" font-size="10" text-decoration="line-through">fallback → local refs/heads/axmap/votes</text>
+
+    <!-- Fail-Closed Shield -->
+    <rect x="16" y="150" width="252" height="44" rx="8" fill="#0f291e" stroke="#3fb950" stroke-width="1.5" class="shield-box"/>
+    <text x="142" y="169" text-anchor="middle" class="font-sans" fill="#3fb950" font-size="12" font-weight="700">ABORT · Stale Read Blocked</text>
+    <text x="142" y="185" text-anchor="middle" class="font-mono" fill="#8b949e" font-size="10">local allowed only with --no-fetch</text>
+
+    <!-- Footer summary -->
+    <text x="16" y="218" class="font-sans" fill="#c9d1d9" font-size="11">Prevents approving with stale votes</text>
+    <text x="16" y="235" class="font-sans" fill="#8b949e" font-size="11">when remote fetch fails or times out.</text>
+  </g>
+
+  <!-- ==================== CARD 2: CAS False Contention Telemetry ==================== -->
+  <g transform="translate(318, 66)">
+    <rect width="284" height="250" rx="10" fill="url(#cardGrad)" stroke="#30363d"/>
+    <text x="16" y="26" class="font-mono" fill="#d29922" font-size="11" font-weight="700">02 · CAS TELEMETRY</text>
+    <text x="16" y="44" class="font-mono" fill="#8b949e" font-size="11">src/cas-metrics.mjs</text>
+
+    <!-- Agent A -->
+    <rect x="16" y="58" width="76" height="26" rx="5" fill="#0d1117" stroke="#388bfd"/>
+    <text x="54" y="75" text-anchor="middle" class="font-mono" fill="#79c0ff" font-size="10">A: auth.js</text>
+    <line x1="94" y1="71" x2="196" y2="71" stroke="#30363d" stroke-width="1.5"/>
+    <circle cx="98" cy="71" r="4" fill="#3fb950" class="dot-a"/>
+
+    <!-- Agent B -->
+    <rect x="16" y="92" width="76" height="26" rx="5" fill="#0d1117" stroke="#d29922"/>
+    <text x="54" y="109" text-anchor="middle" class="font-mono" fill="#e3b341" font-size="10">B: ui.js</text>
+    <line x1="94" y1="105" x2="196" y2="105" stroke="#30363d" stroke-width="1.5"/>
+    <circle cx="98" cy="105" r="4" fill="#f85149" class="dot-b"/>
+
+    <!-- Shared Branch HEAD CAS box -->
+    <rect x="198" y="58" width="70" height="60" rx="7" fill="#1c1917" stroke="#d29922" stroke-width="1.5" class="cas-box"/>
+    <text x="233" y="83" text-anchor="middle" class="font-mono" fill="#f0f6fc" font-size="10" font-weight="700">claims</text>
+    <text x="233" y="98" text-anchor="middle" class="font-mono" fill="#e3b341" font-size="10">HEAD CAS</text>
+
+    <!-- Telemetry drop line -->
+    <line x1="233" y1="120" x2="233" y2="152" stroke="#484f58" stroke-width="1.5" class="flow-line"/>
+    <circle cx="233" cy="122" r="3.5" fill="#79c0ff" class="dot-log"/>
+
+    <!-- JSONL Sink -->
+    <rect x="16" y="150" width="252" height="44" rx="8" fill="#0d1117" stroke="#388bfd" stroke-width="1.2"/>
+    <text x="28" y="169" class="font-mono" fill="#79c0ff" font-size="11">.axmap/cas-metrics.jsonl</text>
+    <text x="28" y="185" class="font-mono" fill="#8b949e" font-size="10">{ op, attempts, rejected, elapsedMs }</text>
+
+    <!-- Footer summary -->
+    <text x="16" y="218" class="font-sans" fill="#c9d1d9" font-size="11">Replaces 4% paper estimate with</text>
+    <text x="16" y="235" class="font-sans" fill="#8b949e" font-size="11">real fail-safe contention telemetry.</text>
+  </g>
+
+  <!-- ==================== CARD 3: Bus Incremental Secondary Index ==================== -->
+  <g transform="translate(616, 66)">
+    <rect width="284" height="250" rx="10" fill="url(#cardGrad)" stroke="#30363d"/>
+    <text x="16" y="26" class="font-mono" fill="#3fb950" font-size="11" font-weight="700">03 · BUS INCREMENTAL INDEX</text>
+    <text x="16" y="44" class="font-mono" fill="#8b949e" font-size="11">src/bus-index.mjs</text>
+
+    <!-- Before O(N) -->
+    <text x="16" y="70" class="font-mono" fill="#f85149" font-size="10">BEFORE · O(N) Full Scan (353 files)</text>
+    <rect x="16" y="77" width="252" height="12" rx="6" fill="#0d1117" stroke="#30363d"/>
+    <rect x="18" y="79" width="224" height="8" rx="4" fill="#f85149" class="bar-on"/>
+
+    <!-- After O(Delta) -->
+    <text x="16" y="110" class="font-mono" fill="#3fb950" font-size="10">AFTER · O(Δ) git diff (2 files · 99.4%↓)</text>
+    <rect x="16" y="117" width="252" height="12" rx="6" fill="#0d1117" stroke="#30363d"/>
+    <rect x="18" y="119" width="14" height="8" rx="4" fill="#3fb950" class="bar-od"/>
+
+    <!-- Index box -->
+    <rect x="16" y="150" width="252" height="44" rx="8" fill="#0d1117" stroke="#238636" stroke-width="1.2"/>
+    <text x="28" y="169" class="font-mono" fill="#3fb950" font-size="11">.axmap/bus-index.json</text>
+    <text x="28" y="185" class="font-mono" fill="#8b949e" font-size="10">cache_hit: 0 reads · atomic rename</text>
+
+    <!-- Footer summary -->
+    <text x="16" y="218" class="font-sans" fill="#c9d1d9" font-size="11">Parses only changed messages/*.md</text>
+    <text x="16" y="235" class="font-sans" fill="#8b949e" font-size="11">via git diff --name-status per commit.</text>
+  </g>
+</svg>
